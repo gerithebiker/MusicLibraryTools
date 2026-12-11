@@ -564,3 +564,30 @@ function Test-IsExcludedDirectory {
 
     return $false
 }
+
+function Rename-SingleImage {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$workingDir
+    )
+
+    $imageExtensions = @('.jpg', '.jpeg', '.png', '.webp', '.bmp', '.gif', '.tif', '.tiff')
+
+    $imageFiles = @(Get-ChildItem -LiteralPath $workingDir -File |
+        Where-Object { $_.Extension.ToLowerInvariant() -in $imageExtensions })
+
+    if ($imageFiles.Count -ne 1) {
+        Write-Host "The number of image files in $workingDir is ${imageFiles.Count}, I cannot do the rename..."
+        return
+    }
+
+    $image = $imageFiles[0]
+    $newName = "folder$($image.Extension)"
+    $targetPath = Join-Path $workingDir $newName
+
+    if ($image.Name -cne $newName -and
+        -not (Test-Path -LiteralPath $targetPath)) {
+
+        Rename-Item -LiteralPath $image.FullName -NewName $newName
+    }
+}

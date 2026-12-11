@@ -387,7 +387,7 @@ $patterns = @(
     @{ Pattern = '(^\d\d)(, )(.*)'; Replace = '$1 gsign $3' },
     @{ Pattern = '(^\d\d)(\. )(.*)'; Replace = '$1 gsign $3' },
     @{ Pattern = '(^\d\d)(\.)(.*)'; Replace = '$1 gsign $3' },
-    @{ Pattern = '(^\d)(\. )(.*)'; Replace = '0$1 gsign $3' },
+    @{ Pattern = '(^\d)(\.\s*)(.*)'; Replace = '0$1 gsign $3' },
     @{ Pattern = '(^\d\d\d)(\. )(.*)'; Replace = '$1 gsign $3' },
     @{ Pattern = '(^\d\d\d)( - )(.*)'; Replace = '$1 gsign $3' },
     @{ Pattern = '(^\d\d)( )(\w.*)'; Replace = '$1 gsign $3' }, 
@@ -405,6 +405,14 @@ $PrettyColon     = [char]0xFF1A   # ：
 # Write-Host "List first: '$fileList'" # This line might need for tshooting
 $workingDir = $workingDir -replace ' ?$'
 $fileList = $fileList -replace ' ?$'
+
+# Repair `t that was interpreted as TAB while passing the command-line argument.
+# Reconstruct the ORIGINAL filename: TAB -> literal backtick + t
+$fileList = $fileList.Replace(
+    ([char]0x0009).ToString(),
+    ([char]0x0060).ToString() + 't'
+)
+
 $noMatch = 0 
 
 # Write-Host "List: '$fileList'" # This line might need for tshooting
@@ -477,65 +485,6 @@ $keysForLoop | ForEach-Object {
 # It will NOT remove "SYMPHONY" just because every title starts with that word.
 $sharedPrefix = $null
 
-# Detect and remove a shared leading separated prefix.
-# Example:
-#   BEETHOVEN： SYMPHONY NO.9 1st mov. -> SYMPHONY NO.9 1st mov.
-
-# if ($renameTable.Count -gt 1) {
-#     $prefixCounts = @{}
-
-#     # First pass: collect leading separated prefixes
-#     $keysForLoop | ForEach-Object {
-#         $currentName = $renameTable[$_]
-#         $baseName = [System.IO.Path]::GetFileNameWithoutExtension($currentName)
-#         $parts = Split-TrackBaseName $baseName
-
-#         $info = Get-LeadingSeparatedPrefixInfo -Title $parts.Title
-
-#         if ($null -ne $info) {
-#             $key = "$($info.PrefixNorm)|$($info.SepNorm)"
-
-#             if (-not $prefixCounts.ContainsKey($key)) {
-#                 $prefixCounts[$key] = 0
-#             }
-
-#             $prefixCounts[$key]++
-#         }
-#     }
-
-#     # Only remove if the same prefix occurs in at least 2 files
-#     $sharedPrefixKey = $null
-
-#     foreach ($key in $prefixCounts.Keys) {
-#         if ($prefixCounts[$key] -ge 2) {
-#             $sharedPrefixKey = $key
-#             break
-#         }
-#     }
-
-#     if ($null -ne $sharedPrefixKey) {
-#         $keysForLoop | ForEach-Object {
-#             $currentName = $renameTable[$_]
-#             $baseName = [System.IO.Path]::GetFileNameWithoutExtension($currentName)
-#             $extension = [System.IO.Path]::GetExtension($currentName).ToLowerInvariant()
-
-#             $parts = Split-TrackBaseName $baseName
-#             $info = Get-LeadingSeparatedPrefixInfo -Title $parts.Title
-
-#             if ($null -ne $info) {
-#                 $key = "$($info.PrefixNorm)|$($info.SepNorm)"
-
-#                 if ($key -eq $sharedPrefixKey) {
-#                     $parts.Title = $info.Rest
-#                 }
-#             }
-
-#             $newBaseName = Join-TrackBaseName $parts
-#             $renameTable[$_] = "$newBaseName$extension"
-#         }
-#     }
-# }
-
 # We step through the files, and rename them
 $keysForLoop | ForEach-Object { 
 	# Write-Host "working on: $_ " # This line might need for tshooting
@@ -560,7 +509,7 @@ $keysForLoop | ForEach-Object {
         Write-Warning "Invalid filename: [$currentName]"
         Write-Warning $_.Exception.Message
         Start-Waiting
-        continue
+        return
     }
 
 
@@ -657,10 +606,12 @@ foreach ($file in $CleanupFiles) {
         -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "Done"
-Start-Waiting
+Rename-SingleImage -workingDir $workingDir
 
-if($noMatch -gt 0){ # There is a message that the user should read...
+Write-Host "Done"
+#Start-Waiting
+
+if($noMatch -gt 0){ # Error msg...
     Write-Host -ForegroundColor Red "`nThere were issues, please read the output.`nPress any key to exit..."
     Start-Waiting
 }
